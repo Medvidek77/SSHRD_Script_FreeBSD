@@ -7,6 +7,40 @@ $(rm logs/*.log 2> /dev/null)
 set -e
 oscheck=$(uname)
 
+BASEDIR="$(pwd)"
+if [ "$oscheck" = 'FreeBSD' ]; then
+    cmd_gaster="gaster"
+    cmd_iproxy="iproxy"
+    cmd_sshpass="sshpass"
+    cmd_irecovery="irecovery"
+    cmd_jq="jq"
+    cmd_img4tool="img4tool"
+    cmd_pzb="pzb"
+    cmd_iBoot64Patcher="iBoot64Patcher"
+    cmd_img4="img4"
+    cmd_KPlooshFinder="KPlooshFinder"
+    cmd_kerneldiff="kerneldiff"
+    cmd_hfsplus="hfsplus"
+    cmd_gtar="gtar"
+    cmd_PlistBuddy="PlistBuddy"
+else
+    cmd_gaster="$BASEDIR/$oscheck/gaster"
+    cmd_iproxy="$BASEDIR/$oscheck/iproxy"
+    cmd_sshpass="$BASEDIR/$oscheck/sshpass"
+    cmd_irecovery="$BASEDIR/$oscheck/irecovery"
+    cmd_jq="$BASEDIR/$oscheck/jq"
+    cmd_img4tool="$BASEDIR/$oscheck/img4tool"
+    cmd_pzb="$BASEDIR/$oscheck/pzb"
+    cmd_iBoot64Patcher="$BASEDIR/$oscheck/iBoot64Patcher"
+    cmd_img4="$BASEDIR/$oscheck/img4"
+    cmd_KPlooshFinder="$BASEDIR/$oscheck/KPlooshFinder"
+    cmd_kerneldiff="$BASEDIR/$oscheck/kerneldiff"
+    cmd_hfsplus="$BASEDIR/$oscheck/hfsplus"
+    cmd_gtar="$BASEDIR/$oscheck/gtar"
+    cmd_PlistBuddy="$BASEDIR/Linux/PlistBuddy"
+fi
+
+
 version="$1"
 
 major=$(echo "$version" | cut -d. -f1)
@@ -34,34 +68,36 @@ if [ ! -e sshtars/README.md ]; then
 fi
 
 if [ -e sshtars/ssh.tar.gz ]; then
-    if [ "$oscheck" = 'Linux' ]; then
+    if [ "$oscheck" = 'Linux' ] || [ "$oscheck" = 'FreeBSD' ]; then
         gzip -d sshtars/ssh.tar.gz
         gzip -d sshtars/t2ssh.tar.gz
         gzip -d sshtars/atvssh.tar.gz
     fi
 fi
 
-if [ ! -e "$oscheck"/gaster ]; then
-    gaster="gaster-$oscheck"
-    if [ "$oscheck" = 'Linux' ]; then
-        gaster="gaster-$oscheck-x86_64"
+if [ "$oscheck" != 'FreeBSD' ]; then
+    if [ ! -e "$cmd_gaster" ]; then
+        gaster="gaster-$oscheck"
+        if [ "$oscheck" = 'Linux' ]; then
+            gaster="gaster-$oscheck-x86_64"
+        fi
+        curl -sLO https://nightly.link/verygenericname/gaster/workflows/makefile/main/"$gaster".zip
+        unzip "$gaster".zip
+        mv gaster "$oscheck"/
+        rm -rf gaster "$gaster".zip
     fi
-    curl -sLO https://nightly.link/verygenericname/gaster/workflows/makefile/main/"$gaster".zip
-    unzip "$gaster".zip
-    mv gaster "$oscheck"/
-    rm -rf gaster "$gaster".zip
-fi
 
-chmod +x "$oscheck"/*
+    chmod +x "$oscheck"/*
+fi
 
 if [ "$1" = 'clean' ]; then
     rm -rf sshramdisk work
     echo "[*] Removed the current created SSH ramdisk"
     exit
 elif [ "$1" = 'dump-blobs' ]; then
-    "$oscheck"/iproxy 2222 22 &>/dev/null &
-    osname=$("$oscheck"/sshpass -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "sw_vers -productName")
-    version=$("$oscheck"/sshpass -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "sw_vers -productVersion")
+    "$cmd_iproxy" 2222 22 &>/dev/null &
+    osname=$("$cmd_sshpass" -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "sw_vers -productName")
+    version=$("$cmd_sshpass" -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "sw_vers -productVersion")
     version=${version%%.*}
     if [ "$osname" = "Bridge OS" ]; then
         echo "[!] BridgeOS not supported!";
@@ -72,20 +108,20 @@ elif [ "$1" = 'dump-blobs' ]; then
     else
         device=rdisk1
     fi
-    "$oscheck"/sshpass -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "cat /dev/$device" | dd of=dump.raw bs=256 count=$((0x4000))
-    "$oscheck"/img4tool --convert -s dumped.shsh2 dump.raw
+    "$cmd_sshpass" -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "cat /dev/$device" | dd of=dump.raw bs=256 count=$((0x4000))
+    "$cmd_img4tool" --convert -s dumped.shsh2 dump.raw
     killall iproxy 2>/dev/null | true
     echo "[*] Onboard blobs should have dumped to the dumped.shsh2 file"
     exit
 elif [ "$1" = 'reboot' ]; then
-    "$oscheck"/iproxy 2222 22 &>/dev/null &
-    "$oscheck"/sshpass -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "/sbin/reboot"
+    "$cmd_iproxy" 2222 22 &>/dev/null &
+    "$cmd_sshpass" -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost "/sbin/reboot"
     echo "[*] Device should now reboot"
     exit
 elif [ "$1" = 'ssh' ]; then
     killall iproxy 2>/dev/null | true
-    "$oscheck"/iproxy 2222 22 &>/dev/null &
-    "$oscheck"/sshpass -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost || true
+    "$cmd_iproxy" 2222 22 &>/dev/null &
+    "$cmd_sshpass" -p 'alpine' ssh -o StrictHostKeyChecking=no -p2222 root@localhost || true
     killall iproxy 2>/dev/null | true
     exit
 elif [ "$oscheck" = 'Darwin' ]; then
@@ -94,6 +130,14 @@ elif [ "$oscheck" = 'Darwin' ]; then
     fi
     
     while ! (system_profiler SPUSBDataType SPUSBHostDataType 2> /dev/null | grep ' Apple Mobile Device (DFU Mode)' >> /dev/null); do
+        sleep 1
+    done
+elif [ "$oscheck" = 'FreeBSD' ]; then
+    if ! (usbconfig 2> /dev/null | grep 'Apple' | grep 'DFU' >> /dev/null); then
+        echo "[*] Waiting for device in DFU mode"
+    fi
+
+    while ! (usbconfig 2> /dev/null | grep 'Apple' | grep 'DFU' >> /dev/null); do
         sleep 1
     done
 else
@@ -107,10 +151,10 @@ else
 fi
 
 echo "[*] Getting device info and pwning... this may take a second"
-check=$("$oscheck"/irecovery -q | grep CPID | sed 's/CPID: //')
-replace=$("$oscheck"/irecovery -q | grep MODEL | sed 's/MODEL: //')
-deviceid=$("$oscheck"/irecovery -q | grep PRODUCT | sed 's/PRODUCT: //')
-ipswurl=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$oscheck"/jq '.firmwares | .[] | select(.version=="'$1'")' | "$oscheck"/jq -s '.[0] | .url' --raw-output)
+check=$("$cmd_irecovery" -q | grep CPID | sed 's/CPID: //')
+replace=$("$cmd_irecovery" -q | grep MODEL | sed 's/MODEL: //')
+deviceid=$("$cmd_irecovery" -q | grep PRODUCT | sed 's/PRODUCT: //')
+ipswurl=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$cmd_jq" '.firmwares | .[] | select(.version=="'$1'")' | "$cmd_jq" -s '.[0] | .url' --raw-output)
 
 if [ -e work ]; then
     rm -rf work
@@ -130,20 +174,20 @@ if [ "$1" = 'reset' ]; then
         exit
     fi
 
-    "$oscheck"/gaster pwn > /dev/null
-    "$oscheck"/gaster reset > /dev/null
-    "$oscheck"/irecovery -f sshramdisk/iBSS.img4
+    "$cmd_gaster" pwn > /dev/null
+    "$cmd_gaster" reset > /dev/null
+    "$cmd_irecovery" -f sshramdisk/iBSS.img4
     sleep 2
-    "$oscheck"/irecovery -f sshramdisk/iBEC.img4
+    "$cmd_irecovery" -f sshramdisk/iBEC.img4
 
     if [ "$check" = '0x8010' ] || [ "$check" = '0x8015' ] || [ "$check" = '0x8011' ] || [ "$check" = '0x8012' ]; then
-        "$oscheck"/irecovery -c go
+        "$cmd_irecovery" -c go
     fi
 
     sleep 2
-    "$oscheck"/irecovery -c "setenv oblit-inprogress 5"
-    "$oscheck"/irecovery -c saveenv
-    "$oscheck"/irecovery -c reset
+    "$cmd_irecovery" -c "setenv oblit-inprogress 5"
+    "$cmd_irecovery" -c saveenv
+    "$cmd_irecovery" -c reset
 
     echo "[*] Device should now show a progress bar and erase all data"
     exit
@@ -177,30 +221,30 @@ if [ "$1" = 'boot' ]; then
     fi
 
     
-    "$oscheck"/gaster pwn > /dev/null
-    "$oscheck"/gaster reset > /dev/null
-    "$oscheck"/irecovery -f sshramdisk/iBSS.img4
+    "$cmd_gaster" pwn > /dev/null
+    "$cmd_gaster" reset > /dev/null
+    "$cmd_irecovery" -f sshramdisk/iBSS.img4
     sleep 2
-    "$oscheck"/irecovery -f sshramdisk/iBEC.img4
+    "$cmd_irecovery" -f sshramdisk/iBEC.img4
 
     if [ "$check" = '0x8010' ] || [ "$check" = '0x8015' ] || [ "$check" = '0x8011' ] || [ "$check" = '0x8012' ]; then
-        "$oscheck"/irecovery -c go
+        "$cmd_irecovery" -c go
     fi
     sleep 2
-    "$oscheck"/irecovery -f sshramdisk/logo.img4
-    "$oscheck"/irecovery -c "setpicture 0x1"
-    "$oscheck"/irecovery -f sshramdisk/ramdisk.img4
-    "$oscheck"/irecovery -c ramdisk
-    "$oscheck"/irecovery -f sshramdisk/devicetree.img4
-    "$oscheck"/irecovery -c devicetree
+    "$cmd_irecovery" -f sshramdisk/logo.img4
+    "$cmd_irecovery" -c "setpicture 0x1"
+    "$cmd_irecovery" -f sshramdisk/ramdisk.img4
+    "$cmd_irecovery" -c ramdisk
+    "$cmd_irecovery" -f sshramdisk/devicetree.img4
+    "$cmd_irecovery" -c devicetree
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ] || [ "$check" != '0x8012' ])); then
     :
     else
-    "$oscheck"/irecovery -f sshramdisk/trustcache.img4
-    "$oscheck"/irecovery -c firmware
+    "$cmd_irecovery" -f sshramdisk/trustcache.img4
+    "$cmd_irecovery" -c firmware
     fi
-    "$oscheck"/irecovery -f sshramdisk/kernelcache.img4
-    "$oscheck"/irecovery -c bootx
+    "$cmd_irecovery" -f sshramdisk/kernelcache.img4
+    "$cmd_irecovery" -c bootx
 
     echo "[*] Device should now show text on screen"
     exit
@@ -228,72 +272,72 @@ minor=${minor:-0}
 patch=${patch:-0}
 
 
-"$oscheck"/gaster pwn > /dev/null
+"$cmd_gaster" pwn > /dev/null
 # A10X / T2 workaround
-"$oscheck"/gaster decrypt_kbag 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 > /dev/null || true
-"$oscheck"/img4tool -e -s other/shsh/"${check}".shsh -m work/IM4M
+"$cmd_gaster" decrypt_kbag 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 > /dev/null || true
+"$cmd_img4tool" -e -s other/shsh/"${check}".shsh -m work/IM4M
 
 cd work
-../"$oscheck"/pzb -g BuildManifest.plist "$ipswurl"
-../"$oscheck"/pzb -g "$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
-../"$oscheck"/pzb -g "$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
-../"$oscheck"/pzb -g "$(awk "/""${replace}""/{x=1}x&&/DeviceTree[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
+"$cmd_pzb" -g BuildManifest.plist "$ipswurl"
+"$cmd_pzb" -g "$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
+"$cmd_pzb" -g "$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
+"$cmd_pzb" -g "$(awk "/""${replace}""/{x=1}x&&/DeviceTree[.]/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
 
 if [ "$oscheck" = 'Darwin' ]; then
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ] || [ "$check" != '0x8012' ])); then
     :
     else
-    ../"$oscheck"/pzb -g Firmware/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)".trustcache "$ipswurl"
+    "$cmd_pzb" -g Firmware/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)".trustcache "$ipswurl"
     fi
 else
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ] || [ "$check" != '0x8012' ])); then
     :
     else
-    ../"$oscheck"/pzb -g Firmware/"$(../Linux/PlistBuddy BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')".trustcache "$ipswurl"
+    "$cmd_pzb" -g Firmware/"$("$cmd_PlistBuddy" BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')".trustcache "$ipswurl"
     fi
 fi
 
-../"$oscheck"/pzb -g "$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
+"$cmd_pzb" -g "$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" "$ipswurl"
 
 if [ "$oscheck" = 'Darwin' ]; then
-    ../"$oscheck"/pzb -g "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" "$ipswurl"
+    "$cmd_pzb" -g "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" "$ipswurl"
 else
-    ../"$oscheck"/pzb -g "$(../Linux/PlistBuddy BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" "$ipswurl"
+    "$cmd_pzb" -g "$("$cmd_PlistBuddy" BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" "$ipswurl"
 fi
 
 cd ..
 if [ "$darwin_major" -ge 24 ]; then
-"$oscheck"/img4 -i work/"$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" -o work/iBSS.dec
-"$oscheck"/img4 -i work/"$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" -o work/iBEC.dec
+"$cmd_img4" -i work/"$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" -o work/iBSS.dec
+"$cmd_img4" -i work/"$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" -o work/iBEC.dec
 else
-"$oscheck"/gaster decrypt work/"$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" work/iBSS.dec
-"$oscheck"/gaster decrypt work/"$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" work/iBEC.dec
+"$cmd_gaster" decrypt work/"$(awk "/""${replace}""/{x=1}x&&/iBSS[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" work/iBSS.dec
+"$cmd_gaster" decrypt work/"$(awk "/""${replace}""/{x=1}x&&/iBEC[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]dfu[/]//')" work/iBEC.dec
 fi
-"$oscheck"/iBoot64Patcher work/iBSS.dec work/iBSS.patched
-"$oscheck"/img4 -i work/iBSS.patched -o sshramdisk/iBSS.img4 -M work/IM4M -A -T ibss
-"$oscheck"/iBoot64Patcher work/iBEC.dec work/iBEC.patched -b "rd=md0 debug=0x2014e -v wdt=-1 `if [ -z "$2" ]; then :; else echo "$2=$3"; fi` `if [ "$check" = '0x8960' ] || [ "$check" = '0x7000' ] || [ "$check" = '0x7001' ]; then echo "nand-enable-reformat=1 -restore"; fi`" -n
-"$oscheck"/img4 -i work/iBEC.patched -o sshramdisk/iBEC.img4 -M work/IM4M -A -T ibec
+"$cmd_iBoot64Patcher" work/iBSS.dec work/iBSS.patched
+"$cmd_img4" -i work/iBSS.patched -o sshramdisk/iBSS.img4 -M work/IM4M -A -T ibss
+"$cmd_iBoot64Patcher" work/iBEC.dec work/iBEC.patched -b "rd=md0 debug=0x2014e -v wdt=-1 `if [ -z "$2" ]; then :; else echo "$2=$3"; fi` `if [ "$check" = '0x8960' ] || [ "$check" = '0x7000' ] || [ "$check" = '0x7001' ]; then echo "nand-enable-reformat=1 -restore"; fi`" -n
+"$cmd_img4" -i work/iBEC.patched -o sshramdisk/iBEC.img4 -M work/IM4M -A -T ibec
 
-"$oscheck"/img4 -i work/"$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" -o work/kcache.raw
-"$oscheck"/KPlooshFinder work/kcache.raw work/kcache.patched
-"$oscheck"/kerneldiff work/kcache.raw work/kcache.patched work/kc.bpatch
-"$oscheck"/img4 -i work/"$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" -o sshramdisk/kernelcache.img4 -M work/IM4M -T rkrn -P work/kc.bpatch `if [ "$oscheck" = 'Linux' ]; then echo "-J"; fi`
-"$oscheck"/img4 -i work/"$(awk "/""${replace}""/{x=1}x&&/DeviceTree[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]all_flash[/]//')" -o sshramdisk/devicetree.img4 -M work/IM4M -T rdtr
+"$cmd_img4" -i work/"$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" -o work/kcache.raw
+"$cmd_KPlooshFinder" work/kcache.raw work/kcache.patched
+"$cmd_kerneldiff" work/kcache.raw work/kcache.patched work/kc.bpatch
+"$cmd_img4" -i work/"$(awk "/""${replace}""/{x=1}x&&/kernelcache.release/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1)" -o sshramdisk/kernelcache.img4 -M work/IM4M -T rkrn -P work/kc.bpatch `if [ "$oscheck" = 'Linux' ] || [ "$oscheck" = 'FreeBSD' ]; then echo "-J"; fi`
+"$cmd_img4" -i work/"$(awk "/""${replace}""/{x=1}x&&/DeviceTree[.]/{print;exit}" work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | sed 's/Firmware[/]all_flash[/]//')" -o sshramdisk/devicetree.img4 -M work/IM4M -T rdtr
 
 if [ "$oscheck" = 'Darwin' ]; then
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ] || [ "$check" != '0x8012' ])); then
         :
         else
-        "$oscheck"/img4 -i work/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)".trustcache -o sshramdisk/trustcache.img4 -M work/IM4M -T rtsc
+        "$cmd_img4" -i work/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)".trustcache -o sshramdisk/trustcache.img4 -M work/IM4M -T rtsc
     fi
-    "$oscheck"/img4 -i work/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" -o work/ramdisk.dmg
+    "$cmd_img4" -i work/"$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - work/BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" -o work/ramdisk.dmg
 else
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ] || [ "$check" != '0x8012' ])); then
     :
     else
-    "$oscheck"/img4 -i work/"$(Linux/PlistBuddy work/BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')".trustcache -o sshramdisk/trustcache.img4 -M work/IM4M -T rtsc
+    "$cmd_img4" -i work/"$("$cmd_PlistBuddy" work/BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')".trustcache -o sshramdisk/trustcache.img4 -M work/IM4M -T rtsc
     fi
-    "$oscheck"/img4 -i work/"$(Linux/PlistBuddy work/BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" -o work/ramdisk.dmg
+    "$cmd_img4" -i work/"$("$cmd_PlistBuddy" work/BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" -o work/ramdisk.dmg
 fi
 
 if [ "$oscheck" = 'Darwin' ]; then
@@ -321,17 +365,17 @@ if [ "$oscheck" = 'Darwin' ]; then
     fi
     
     if [ "$replace" = 'j42dap' ]; then
-        "$oscheck"/gtar -x --no-overwrite-dir -f sshtars/atvssh.tar.gz -C /tmp/SSHRD/
+        "$cmd_gtar" -x --no-overwrite-dir -f sshtars/atvssh.tar.gz -C /tmp/SSHRD/
     elif [ "$check" = '0x8012' ]; then
-        "$oscheck"/gtar -x --no-overwrite-dir -f sshtars/t2ssh.tar.gz -C /tmp/SSHRD/
+        "$cmd_gtar" -x --no-overwrite-dir -f sshtars/t2ssh.tar.gz -C /tmp/SSHRD/
     else
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ])); then
         mkdir 12rd
-        ipswurl12=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$oscheck"/jq '.firmwares | .[] | select(.version=="'12.0'")' | "$oscheck"/jq -s '.[0] | .url' --raw-output)
+        ipswurl12=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$cmd_jq" '.firmwares | .[] | select(.version=="'12.0'")' | "$cmd_jq" -s '.[0] | .url' --raw-output)
         cd 12rd
-        ../"$oscheck"/pzb -g BuildManifest.plist "$ipswurl12"
-        ../"$oscheck"/pzb -g "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" "$ipswurl12"
-                ../"$oscheck"/img4 -i "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" -o ramdisk.dmg
+        "$cmd_pzb" -g BuildManifest.plist "$ipswurl12"
+        "$cmd_pzb" -g "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" "$ipswurl12"
+                "$cmd_img4" -i "$(/usr/bin/plutil -extract "BuildIdentities".0."Manifest"."RestoreRamDisk"."Info"."Path" xml1 -o - BuildManifest.plist | grep '<string>' |cut -d\> -f2 |cut -d\< -f1 | head -1)" -o ramdisk.dmg
         hdiutil attach -mountpoint /tmp/12rd ramdisk.dmg -owners off
         cp /tmp/12rd/usr/lib/libiconv.2.dylib /tmp/12rd/usr/lib/libcharset.1.dylib /tmp/SSHRD/usr/lib/
         hdiutil detach -force /tmp/12rd
@@ -340,7 +384,7 @@ if [ "$oscheck" = 'Darwin' ]; then
     else
         :
             fi
-        "$oscheck"/gtar -x --no-overwrite-dir -f sshtars/ssh.tar.gz -C /tmp/SSHRD/
+        "$cmd_gtar" -x --no-overwrite-dir -f sshtars/ssh.tar.gz -C /tmp/SSHRD/
     fi
 
     hdiutil detach -force /tmp/SSHRD
@@ -351,51 +395,51 @@ if [ "$oscheck" = 'Darwin' ]; then
     fi
 else
     if [ "$darwin_major" -gt 22 ] || ([ "$darwin_major" -eq 22 ] && ([ "$minor" -gt 1 ] || [ "$minor" -eq 1 ] && [ "$patch" -ge 0 ])); then
-        echo "Sorry, 16.1 and above doesn't work on Linux at the moment!"
+        echo "Sorry, 16.1 and above doesn't work on Linux/FreeBSD at the moment!"
         exit
         else
         :
         fi
     if [ "$check" = "0x8012" ]; then
-        "$oscheck"/hfsplus work/ramdisk.dmg grow 133169152 > /dev/null
+        "$cmd_hfsplus" work/ramdisk.dmg grow 133169152 > /dev/null
     else
-        "$oscheck"/hfsplus work/ramdisk.dmg grow 210000000 > /dev/null
+        "$cmd_hfsplus" work/ramdisk.dmg grow 210000000 > /dev/null
     fi
 
     if [ "$replace" = 'j42dap' ]; then
-        "$oscheck"/hfsplus work/ramdisk.dmg untar sshtars/atvssh.tar > /dev/null
+        "$cmd_hfsplus" work/ramdisk.dmg untar sshtars/atvssh.tar > /dev/null
     elif [ "$check" = '0x8012' ]; then
-        "$oscheck"/hfsplus work/ramdisk.dmg untar sshtars/t2ssh.tar > /dev/null
+        "$cmd_hfsplus" work/ramdisk.dmg untar sshtars/t2ssh.tar > /dev/null
     else
     if [ "$darwin_major" -lt 17 ] || ([ "$darwin_major" -eq 17 ] && ([ "$minor" -lt 4 ] || [ "$minor" -eq 4 ] && [ "$patch" -le 1 ])); then
         mkdir 12rd
-        ipswurl12=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$oscheck"/jq '.firmwares | .[] | select(.version=="'12.0'")' | "$oscheck"/jq -s '.[0] | .url' --raw-output)
+        ipswurl12=$(curl -sL "https://api.ipsw.me/v4/device/$deviceid?type=ipsw" | "$cmd_jq" '.firmwares | .[] | select(.version=="'12.0'")' | "$cmd_jq" -s '.[0] | .url' --raw-output)
         cd 12rd
-        ../"$oscheck"/pzb -g BuildManifest.plist "$ipswurl12"
-        ../"$oscheck"/pzb -g "$(../Linux/PlistBuddy BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" "$ipswurl12"
-        ../"$oscheck"/img4 -i "$(../Linux/PlistBuddy BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" -o ramdisk.dmg
-        ../"$oscheck"/hfsplus ramdisk.dmg extract usr/lib/libcharset.1.dylib libcharset.1.dylib
-        ../"$oscheck"/hfsplus ramdisk.dmg extract usr/lib/libiconv.2.dylib libiconv.2.dylib
-        ../"$oscheck"/hfsplus ../work/ramdisk.dmg add libiconv.2.dylib usr/lib/libiconv.2.dylib
-        ../"$oscheck"/hfsplus ../work/ramdisk.dmg add libcharset.1.dylib usr/lib/libcharset.1.dylib
+        "$cmd_pzb" -g BuildManifest.plist "$ipswurl12"
+        "$cmd_pzb" -g "$("$cmd_PlistBuddy" BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" "$ipswurl12"
+        "$cmd_img4" -i "$("$cmd_PlistBuddy" BuildManifest.plist -c "Print BuildIdentities:0:Manifest:RestoreRamDisk:Info:Path" | sed 's/"//g')" -o ramdisk.dmg
+        "$cmd_hfsplus" ramdisk.dmg extract usr/lib/libcharset.1.dylib libcharset.1.dylib
+        "$cmd_hfsplus" ramdisk.dmg extract usr/lib/libiconv.2.dylib libiconv.2.dylib
+        "$cmd_hfsplus" ../work/ramdisk.dmg add libiconv.2.dylib usr/lib/libiconv.2.dylib
+        "$cmd_hfsplus" ../work/ramdisk.dmg add libcharset.1.dylib usr/lib/libcharset.1.dylib
         cd ..
         rm -rf 12rd
     else
     :
         fi
-        "$oscheck"/hfsplus work/ramdisk.dmg untar sshtars/ssh.tar > /dev/null
+        "$cmd_hfsplus" work/ramdisk.dmg untar sshtars/ssh.tar > /dev/null
     fi
 fi
 if [ "$oscheck" = 'Darwin' ]; then
 if [ "$darwin_major" -gt 22 ] || ([ "$darwin_major" -eq 22 ] && ([ "$minor" -gt 1 ] || [ "$minor" -eq 1 ] && [ "$patch" -ge 0 ])); then
-"$oscheck"/img4 -i work/ramdisk1.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
+"$cmd_img4" -i work/ramdisk1.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
 else
-"$oscheck"/img4 -i work/ramdisk.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
+"$cmd_img4" -i work/ramdisk.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
 fi
 else
-"$oscheck"/img4 -i work/ramdisk.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
+"$cmd_img4" -i work/ramdisk.dmg -o sshramdisk/ramdisk.img4 -M work/IM4M -A -T rdsk
 fi
-"$oscheck"/img4 -i other/bootlogo.im4p -o sshramdisk/logo.img4 -M work/IM4M -A -T rlgo
+"$cmd_img4" -i other/bootlogo.im4p -o sshramdisk/logo.img4 -M work/IM4M -A -T rlgo
 echo ""
 echo "[*] Cleaning up work directory"
 rm -rf work 12rd
